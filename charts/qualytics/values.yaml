@@ -221,7 +221,17 @@ dataplane:
     cpuHighWatermark: 0.80
     cpuLowWatermark: 0.50
   # Share of a Spark pod kept for non-heap memory: heap = pod memory / (1 + factor).
-  memoryOverheadFactor: 0.1
+  # Unset means 0.25. The dataplane keeps its Arrow buffers, the garbage collector's
+  # bookkeeping and native libraries outside the heap; at Spark's own default of 0.1 a
+  # 60 GiB executor ran within 2 GiB of its limit and was OOM-killed under large profiles.
+  # Setting a value here also restores the old meaning of driver.memory / executor.memory
+  # below (the heap, with the pod sized from it); see docs/cluster-sizing.md.
+  memoryOverheadFactor:
+  # JVM native memory tracking on the driver and executors: off | summary | detail.
+  # With "summary", `jcmd <pid> VM.native_memory summary` inside a pod breaks the memory
+  # outside the heap down by category (GC, threads, code, direct buffers), which is how to
+  # tell what is using a pod's memory when it runs close to its limit.
+  nativeMemoryTracking: summary
   libpostalDataPath: "/opt/libpostal"
   extraPackages:
     - "com.teradata.jdbc:terajdbc:20.00.00.56"
