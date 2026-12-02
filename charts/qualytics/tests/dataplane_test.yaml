@@ -442,11 +442,11 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: 'spark\.driver\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics"'
+          pattern: 'spark\.driver\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics -XX:NativeMemoryTracking=summary"'
         documentIndex: 5
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: 'spark\.executor\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics"'
+          pattern: 'spark\.executor\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics -XX:NativeMemoryTracking=summary"'
         documentIndex: 5
 
   - it: should not duplicate confs that the entrypoint adds itself
@@ -963,6 +963,26 @@ tests:
           path: spec.template.spec.containers[0].args[0]
           pattern: "memoryOverheadFactor"
         documentIndex: 5
+
+  - it: should leave native memory tracking out of the JVM options when it is off
+    set:
+      dataplane.nativeMemoryTracking: "off"
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'spark\.executor\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics"'
+        documentIndex: 5
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: "NativeMemoryTracking"
+        documentIndex: 5
+
+  - it: should reject an unknown native memory tracking level
+    set:
+      dataplane.nativeMemoryTracking: "full"
+    asserts:
+      - failedTemplate:
+          errorPattern: dataplane.nativeMemoryTracking must be off, summary or detail
 
   - it: should keep legacy memory as the heap when memoryOverheadFactor is set
     set:

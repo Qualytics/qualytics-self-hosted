@@ -227,6 +227,11 @@ dataplane:
   # Setting a value here also restores the old meaning of driver.memory / executor.memory
   # below (the heap, with the pod sized from it); see docs/cluster-sizing.md.
   memoryOverheadFactor:
+  # JVM native memory tracking on the driver and executors: off | summary | detail.
+  # With "summary", `jcmd <pid> VM.native_memory summary` inside a pod breaks the memory
+  # outside the heap down by category (GC, threads, code, direct buffers), which is how to
+  # tell what is using a pod's memory when it runs close to its limit.
+  nativeMemoryTracking: summary
   libpostalDataPath: "/opt/libpostal"
   extraPackages:
     - "com.teradata.jdbc:terajdbc:20.00.00.56"
