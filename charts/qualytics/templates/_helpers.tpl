@@ -155,7 +155,7 @@ Deployment size label, from the driver's cores.
 {{- end }}
 
 {{/*
-Spark sizing for one role ("driver" or "executor") as JSON: cores, heapMb, overheadMb, podMb.
+Spark sizing for one role ("driver" or "executor") as JSON: cores, heapMb, overheadMb, offHeapMb, podMb.
 
 dataplane.<role>.resources is the pod itself in Kubernetes units: whole cpu cores and
 memory in Mi or Gi. Heap is pod / (1 + memoryOverheadFactor); the rest is Spark overhead,
@@ -168,6 +168,8 @@ Without resources the legacy cores and Spark-unit memory ("55000m" = 55000 MiB) 
   memory + max(0.1 * memory, 384), and the heap is that pod / 1.25. An upgrade
   therefore never changes a pod's size; it only moves memory from the heap to overhead.
 - An executor overhead set through extraSparkConf keeps memory as the executor heap.
+
+An optional executor off-heap pool comes out of the heap after sizing. The pod and overhead stay fixed.
 
 Usage: include "qualytics.spark.sizing" (dict "root" . "role" "executor") | fromJson
 */}}
@@ -221,7 +223,23 @@ Usage: include "qualytics.spark.sizing" (dict "root" . "role" "executor") | from
     {{- $heapMb = sub $podMb $overheadMb -}}
   {{- end -}}
 {{- end -}}
-{{- dict "cores" $cores "heapMb" $heapMb "overheadMb" $overheadMb "podMb" (add $heapMb $overheadMb) | toJson -}}
+{{- $podMb := add $heapMb $overheadMb -}}
+{{- $offHeapMb := 0 -}}
+{{- if eq .role "executor" -}}
+  {{- $reserve := $cfg.offHeapMemoryMiB | default 0 -}}
+  {{- if gt (float64 $reserve) 0.0 -}}
+    {{- /* Spark requires a JVM heap of at least 1.5 times its default 300 MiB reserved memory. */ -}}
+    {{- if gt (float64 $reserve) (float64 (sub $heapMb 450)) -}}
+      {{- fail (printf "dataplane.executor.offHeapMemoryMiB %v must leave at least 450 MiB of the %d MiB executor heap" $reserve $heapMb) -}}
+    {{- end -}}
+    {{- if and (not $cfg.resources) (hasKey $extraConf "spark.executor.memoryOverheadFactor") (not (hasKey $extraConf "spark.executor.memoryOverhead")) -}}
+      {{- fail "dataplane.executor.offHeapMemoryMiB with legacy sizing and extraSparkConf.spark.executor.memoryOverheadFactor requires an absolute spark.executor.memoryOverhead to preserve the executor pod size" -}}
+    {{- end -}}
+    {{- $offHeapMb = int64 $reserve -}}
+    {{- $heapMb = sub $heapMb $offHeapMb -}}
+  {{- end -}}
+{{- end -}}
+{{- dict "cores" $cores "heapMb" $heapMb "overheadMb" $overheadMb "offHeapMb" $offHeapMb "podMb" $podMb | toJson -}}
 {{- end -}}
 
 {{/*

@@ -297,6 +297,13 @@ spec:
                 {{- if not $customExecutorOverhead }}
                 --conf spark.executor.memoryOverhead={{ $executor.overheadMb | int }}m \
                 {{- end }}
+                {{- if gt (int64 $executor.offHeapMb) 0 }}
+                --conf spark.memory.offHeap.enabled=true \
+                --conf spark.memory.offHeap.size={{ $executor.offHeapMb | int64 }}m \
+                {{- end }}
+                {{- if (.Values.dataplane.comet | default dict).enabled }}
+                --conf spark.qualytics.comet.enabled=true \
+                {{- end }}
                 --conf spark.kubernetes.executor.podTemplateFile=/opt/spark/conf/executor-template.yaml \
                 --conf spark.kubernetes.executor.podTemplateContainerName=spark-kubernetes-executor \
                 --conf spark.kubernetes.executor.podNamePrefix={{ .Release.Name }}-dataplane-$(date +%s) \

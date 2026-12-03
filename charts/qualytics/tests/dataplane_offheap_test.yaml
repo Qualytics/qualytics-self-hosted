@@ -1,0 +1,167 @@
+suite: test executor off-heap sizing and independent Comet opt-in
+templates:
+  - dataplane.yaml
+tests:
+  - it: should leave Spark off-heap settings and Comet at their defaults
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'spark\.(memory\.offHeap|qualytics\.comet)\.'
+
+  - it: should allow Comet to use a pool from existing Spark defaults
+    set:
+      dataplane.comet.enabled: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.qualytics\.comet\.enabled=true '
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'spark\.memory\.offHeap\.'
+
+  - it: should split the executor heap for Spark with Comet disabled
+    set:
+      dataplane.driver.resources: {cpu: 4, memory: 16Gi}
+      dataplane.executor.resources: {cpu: 8, memory: 32Gi}
+      dataplane.executor.offHeapMemoryMiB: 3072
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=23142m '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memoryOverhead=6554m '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.memory\.offHeap\.enabled=true '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.memory\.offHeap\.size=3072m '
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'spark\.qualytics\.comet\.'
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MOTHERSHIP_MAX_MEMORY_PER_EXECUTOR, value: "23142"}
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: "16384Mi"
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.driver\.memory=13107m '
+
+  - it: should use exactly the same pool when Comet is enabled
+    set:
+      dataplane.executor.resources: {cpu: 8, memory: 32Gi}
+      dataplane.executor.offHeapMemoryMiB: 3072
+      dataplane.comet.enabled: true
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.qualytics\.comet\.enabled=true '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=23142m '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memoryOverhead=6554m '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.memory\.offHeap\.size=3072m '
+
+  - it: should preserve overhead derived from an explicit factor on legacy sizing
+    set:
+      dataplane.memoryOverheadFactor: 0.2
+      dataplane.executor.memory: "4000m"
+      dataplane.executor.offHeapMemoryMiB: 1000
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=3000m '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memoryOverhead=800m '
+
+  - it: should allow exactly Spark's minimum executor heap
+    set:
+      dataplane.executor.resources: {cpu: 1, memory: 1Gi}
+      dataplane.executor.offHeapMemoryMiB: 190
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=450m '
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memoryOverhead=384m '
+
+  - it: should reject a reserve that leaves too little executor heap
+    set:
+      dataplane.executor.resources: {cpu: 1, memory: 1Gi}
+      dataplane.executor.offHeapMemoryMiB: 191
+    asserts:
+      - failedTemplate:
+          errorPattern: dataplane.executor.offHeapMemoryMiB 191 must leave at least 450 MiB of the 640 MiB executor heap
+
+  - it: should keep a legacy executor's explicit overhead when both controls are enabled
+    set:
+      dataplane.comet.enabled: true
+      dataplane.executor.offHeapMemoryMiB: 4096
+      dataplane.extraSparkConf:
+        spark.executor.memoryOverhead: "12000m"
+        spark.memory.offHeap.enabled: "false"
+        spark.memory.offHeap.size: "1g"
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=50904m'
+        documentIndex: 6
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memoryOverhead='
+        documentIndex: 6
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.memory\.offHeap\.enabled=true \\\n\s+--conf spark\.memory\.offHeap\.size=4096m \\\n\s+--conf spark\.qualytics\.comet\.enabled=true'
+        documentIndex: 6
+
+  - it: should preserve raw off-heap settings when the chart budget is zero
+    set:
+      dataplane.extraSparkConf:
+        spark.memory.offHeap.enabled: "true"
+        spark.memory.offHeap.size: "1g"
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.memory\.offHeap\.'
+        documentIndex: 6
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=48400m'
+        documentIndex: 6
+
+  - it: should report an ambiguous legacy overhead factor only with a chart-managed pool
+    set:
+      dataplane.executor.offHeapMemoryMiB: 512
+      dataplane.extraSparkConf:
+        spark.executor.memoryOverheadFactor: "0.2"
+    asserts:
+      - failedTemplate:
+          errorPattern: 'spark.executor.memoryOverhead'

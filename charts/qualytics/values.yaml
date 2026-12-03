@@ -227,6 +227,10 @@ dataplane:
   # Setting a value here also restores the old meaning of driver.memory / executor.memory
   # below (the heap, with the pod sized from it); see docs/cluster-sizing.md.
   memoryOverheadFactor:
+  # Enable experimental Comet acceleration for supported profiling operations.
+  # Requires a compatible dataplane image and an enabled Spark off-heap memory pool.
+  comet:
+    enabled: false
   # JVM native memory tracking on the driver and executors: off | summary | detail.
   # With "summary", `jcmd <pid> VM.native_memory summary` inside a pod breaks the memory
   # outside the heap down by category (GC, threads, code, direct buffers), which is how to
@@ -312,6 +316,9 @@ dataplane:
     minExecutors: 1
     maxExecutors: 12
   executor:
+    # Per-executor Spark managed off-heap memory in MiB. A positive budget comes
+    # from the JVM heap, preserving the pod size and its existing overhead.
+    offHeapMemoryMiB: 0
     ## Note that if dynamic allocation is enabled, the number of executors to request initially is set to the biggest
     # of .spec.dynamicAllocation.initialExecutors and .spec.executor.instances if both are set.
     instances: 1
