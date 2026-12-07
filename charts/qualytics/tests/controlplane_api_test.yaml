@@ -78,6 +78,31 @@ tests:
             value: "postgresql+psycopg2://$(POSTGRES_CONNECTION_URL)"
         documentIndex: 0
 
+  # The controlplane keeps alembic_version in postgres.schema, so the gate has to read it there.
+  - it: should read the migration version from the public schema by default
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: POSTGRES_SCHEMA
+            value: "public"
+        documentIndex: 0
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: version_table_schema.+POSTGRES_SCHEMA
+        documentIndex: 0
+
+  - it: should read the migration version from a custom schema
+    set:
+      postgres.schema: "qualytics"
+    asserts:
+      - contains:
+          path: spec.template.spec.initContainers[0].env
+          content:
+            name: POSTGRES_SCHEMA
+            value: "qualytics"
+        documentIndex: 0
+
   - it: should roll without surge, keeping one pod serving
     asserts:
       - equal:

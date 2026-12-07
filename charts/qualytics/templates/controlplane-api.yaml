@@ -70,6 +70,8 @@ spec:
 
             # alembic.ini's script_location is relative to the image WORKDIR, /app.
             wanted = set(ScriptDirectory.from_config(Config("/app/alembic.ini")).get_heads())
+            # The controlplane keeps alembic_version in its configured schema, not on the search_path default.
+            opts = {"version_table_schema": os.environ["POSTGRES_SCHEMA"]}
             # psycopg 3 is the only installed driver; the chart hands over postgresql+psycopg2:// URLs.
             # Bound each probe so a database that accepts connections but stops answering cannot outlive the deadline.
             engine = create_engine(
@@ -81,7 +83,7 @@ spec:
             while True:
                 try:
                     with engine.connect() as conn:
-                        current = set(MigrationContext.configure(conn).get_current_heads())
+                        current = set(MigrationContext.configure(conn, opts=opts).get_current_heads())
                     state = f"database at {sorted(current) or 'no alembic_version'}"
                 except Exception as exc:
                     current, state = None, f"database unreachable: {exc}"
@@ -100,6 +102,8 @@ spec:
                 key: connection_url
           - name: DATABASE_URL
             value: "postgresql+psycopg2://$(POSTGRES_CONNECTION_URL)"
+          - name: POSTGRES_SCHEMA
+            value: {{ include "qualytics.postgres.schema" . | quote }}
         resources:
           requests:
             memory: 256Mi
