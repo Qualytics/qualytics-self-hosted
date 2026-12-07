@@ -1,6 +1,6 @@
-# Qualytics Docker Images - v2026.12.8
+# Qualytics Docker Images - v2026.11.27
 
-This guide lists the images used by Qualytics chart `2026.12.8`. The chart pulls them directly by default; use the mirroring steps when your organization requires an internal registry.
+This guide lists the images used by Qualytics chart `2026.11.27`. The chart pulls them directly by default; use the mirroring steps when your organization requires an internal registry.
 
 Qualytics provides the image registry token through a secure channel. This token only grants access to private container images; it is separate from the deployment identifier and platform license described in the [installation guide](../README.md#qualytics-provided-installation-configuration).
 
