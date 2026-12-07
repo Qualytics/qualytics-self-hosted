@@ -109,6 +109,28 @@ tests:
             mountPath: /var/lib/rabbitmq
         documentIndex: 2
 
+  - it: should run both init containers on the RabbitMQ image
+    set:
+      rabbitmq.image.imageUrl: registry.example.com/rabbitmq
+      rabbitmq.image.imageTag: custom-tag
+    asserts:
+      - lengthEqual:
+          path: spec.template.spec.initContainers
+          count: 2
+        documentIndex: 2
+      - equal:
+          path: spec.template.spec.initContainers[0].image
+          value: "registry.example.com/rabbitmq:custom-tag"
+        documentIndex: 2
+      - equal:
+          path: spec.template.spec.initContainers[1].image
+          value: "registry.example.com/rabbitmq:custom-tag"
+        documentIndex: 2
+      - equal:
+          path: spec.template.spec.containers[0].image
+          value: "registry.example.com/rabbitmq:custom-tag"
+        documentIndex: 2
+
   - it: should set fsGroup on ephemeral mode too
     set:
       rabbitmq.pvc.enabled: false

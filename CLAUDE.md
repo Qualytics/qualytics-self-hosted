@@ -7,7 +7,7 @@ This Helm chart deploys a single-tenant instance of the Qualytics data quality p
 - **Control Plane**: API service and CMD background processor
 - **Data Plane**: Apache Spark 4.1.1 driver as a native `Deployment` running `spark-submit` in client mode; executor pods created directly via the Kubernetes API (dynamic executor scaling 1-12). No spark-operator dependency.
 - **Frontend**: Web UI
-- **Data Tier**: PostgreSQL 17 and RabbitMQ 4.3
+- **Data Tier**: PostgreSQL 17 and RabbitMQ 4.4
 - **Infrastructure**: Ingress with ModSecurity WAF, BYO TLS certificates (customer-provided Secret), platform-specific storage classes (AWS/GCP/Azure)
 - **Dependencies**: Qualytics ingress-nginx 4.15.3 (TLS is BYO — customer-provided `kubernetes.io/tls` Secret, see [docs/ingress-tls.md](docs/ingress-tls.md))
 
@@ -537,7 +537,7 @@ The dataplane image's `/opt/entrypoint.sh` does load-bearing setup before `spark
 ### RabbitMQ
 - **Type**: StatefulSet
 - **Replicas**: 1
-- **Image**: Configured by `rabbitmq.image`; currently RabbitMQ 4.3
+- **Image**: Configured by `rabbitmq.image`; currently RabbitMQ 4.4. The init containers run on the same image.
 - **Storage**: Uses `emptyDir` by default; persistence is optional via `rabbitmq.pvc.enabled`
 - **Resources**: Configurable via `rabbitmq.resources`
 - **TLS**: Optional — set `rabbitmq.tls.enabled: true` and pre-create the `rabbitmq-tls` Secret in the namespace.
@@ -620,7 +620,6 @@ Instance-type recommendations live in [docs/cluster-sizing.md](docs/cluster-sizi
   10. Frontend configuration (including `frontend.disableDownloads`)
   11. PostgreSQL configuration (including `postgres.schema` and the snapshotter / maintenance CronJob resources)
   12. RabbitMQ configuration
-  13. Busybox utility image
 
 ### template.values.yaml (Simplified Configuration)
 - **Purpose**: Quick start configuration template
@@ -775,7 +774,7 @@ helm upgrade qualytics qualytics/qualytics \
 - Native-Deployment dataplane: replaced the SparkApplication CRD + spark-operator with a chart-managed Deployment + RBAC + headless Service + executor pod template ConfigMap. Driver runs `spark-submit` in client mode and creates executor pods directly via the K8s API.
 - Spark pod-template migration (disabled the mutating admission webhook) — historical, superseded by the above
 - cert-manager removal (BYO TLS Secrets)
-- Apache Spark 4.1 + RabbitMQ 4.3 upgrades
+- Apache Spark 4.1 + RabbitMQ 4.4 upgrades
 - PostgreSQL 17 upgrade support
 - Enhanced ingress security (ModSecurity WAF, rate limiting)
 - Multi-platform storage class support
