@@ -1,6 +1,6 @@
-# Qualytics Docker Images - v2026.11.27
+# Qualytics Docker Images - v2026.12.8
 
-This guide lists the images used by Qualytics chart `2026.11.27`. The chart pulls them directly by default; use the mirroring steps when your organization requires an internal registry.
+This guide lists the images used by Qualytics chart `2026.12.8`. The chart pulls them directly by default; use the mirroring steps when your organization requires an internal registry.
 
 Qualytics provides the image registry token through a secure channel. This token only grants access to private container images; it is separate from the deployment identifier and platform license described in the [installation guide](../README.md#qualytics-provided-installation-configuration).
 
@@ -54,17 +54,17 @@ These are publicly available images used by the Qualytics data tier and utilitie
 
 | Component | Image | Tag | Required | Used by |
 |---|---|---|---|---|
-| RabbitMQ | `rabbitmq` | `4.3-management` | Yes | `qualytics-rabbitmq` StatefulSet |
-| Busybox (init containers) | `busybox` | `latest` | Yes | RabbitMQ init containers |
+| RabbitMQ | `rabbitmq` | `4.4-management` | Yes | `qualytics-rabbitmq` StatefulSet, including its init containers |
 | PostgreSQL | `postgres` | `17` | Only when `postgres.enabled: true` | `qualytics-postgres` StatefulSet, the snapshotter and maintenance CronJobs, and the `qualytics-psql` utility Deployment (kept at 0 replicas) |
 
 > **Note:** PostgreSQL is optional. If you are using an external PostgreSQL datastore, set `postgres.enabled: false` in your `values.yaml` and skip this image. See [External PostgreSQL Setup](./external-postgres-setup.md).
 
+> **Note:** The chart no longer uses a Busybox image. A `busybox` entry in an existing values file is ignored and can be removed, and the image no longer needs to be mirrored.
+
 ### Pull commands
 
 ```bash
-docker pull rabbitmq:4.3-management
-docker pull busybox:latest
+docker pull rabbitmq:4.4-management
 
 # Only if using the built-in PostgreSQL (postgres.enabled: true)
 docker pull postgres:17
@@ -106,8 +106,7 @@ docker tag qualyticsai/dataplane:20261124-67804c2 "$REGISTRY/qualyticsai/datapla
 docker tag qualyticsai/frontend:20261124-7ce5fc4 "$REGISTRY/qualyticsai/frontend:20261124-7ce5fc4"
 
 # Infrastructure images
-docker tag rabbitmq:4.3-management "$REGISTRY/rabbitmq:4.3-management"
-docker tag busybox:latest "$REGISTRY/busybox:latest"
+docker tag rabbitmq:4.4-management "$REGISTRY/rabbitmq:4.4-management"
 
 # Only if using the built-in PostgreSQL
 docker tag postgres:17 "$REGISTRY/postgres:17"
@@ -116,8 +115,7 @@ docker tag postgres:17 "$REGISTRY/postgres:17"
 docker push "$REGISTRY/qualyticsai/controlplane:20261124-0ea3d35"
 docker push "$REGISTRY/qualyticsai/dataplane:20261124-67804c2"
 docker push "$REGISTRY/qualyticsai/frontend:20261124-7ce5fc4"
-docker push "$REGISTRY/rabbitmq:4.3-management"
-docker push "$REGISTRY/busybox:latest"
+docker push "$REGISTRY/rabbitmq:4.4-management"
 
 # Only if using the built-in PostgreSQL
 docker push "$REGISTRY/postgres:17"
@@ -131,10 +129,6 @@ global:
     controlplaneImageUrl: "your-registry.example.com/qualyticsai/controlplane"
     dataplaneImageUrl: "your-registry.example.com/qualyticsai/dataplane"
     frontendImageUrl: "your-registry.example.com/qualyticsai/frontend"
-
-busybox:
-  image:
-    imageUrl: "your-registry.example.com/busybox"
 
 rabbitmq:
   image:

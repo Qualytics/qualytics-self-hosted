@@ -2,7 +2,7 @@ apiVersion: v2
 name: qualytics
 description: A Helm chart for deploying Qualytics on Kubernetes
 type: application
-version: 2026.11.27
+version: 2026.12.8
 appVersion: 2026.11.24
 dependencies:
 - name: ingress-nginx

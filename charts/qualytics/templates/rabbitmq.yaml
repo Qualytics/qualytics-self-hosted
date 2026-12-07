@@ -96,8 +96,9 @@ spec:
         {{- toYaml .Values.tolerations.appNodeTolerations | nindent 8 }}
       {{- end }}
       initContainers:
+      # Both init containers run on the broker image so the pod depends on a single image.
       - name: config
-        image: "{{ tpl .Values.busybox.image.imageUrl . }}:{{ .Values.busybox.image.imageTag }}"
+        image: "{{ tpl .Values.rabbitmq.image.imageUrl . }}:{{ .Values.rabbitmq.image.imageTag }}"
         imagePullPolicy: IfNotPresent
         command: ['/bin/sh', '-c', 'cp /tmp/config/rabbitmq.conf /config/rabbitmq.conf && ls -l /config/ && cp /tmp/config/enabled_plugins /etc/rabbitmq/enabled_plugins']
         volumeMounts:
@@ -120,9 +121,9 @@ spec:
       # *after* the walk runs. This init container exists to repair already-broken volumes
       # left over from older deployments. After the first successful restart the volume root
       # is owned by 999:999, the OnRootMismatch policy short-circuits the walk on every
-      # subsequent restart, and this becomes a cheap idempotent no-op (~0.5s busybox boot).
+      # subsequent restart, and this becomes a cheap idempotent no-op.
       - name: fix-cookie-perms
-        image: "{{ tpl .Values.busybox.image.imageUrl . }}:{{ .Values.busybox.image.imageTag }}"
+        image: "{{ tpl .Values.rabbitmq.image.imageUrl . }}:{{ .Values.rabbitmq.image.imageTag }}"
         imagePullPolicy: IfNotPresent
         command:
           - /bin/sh

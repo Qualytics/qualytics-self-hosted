@@ -482,7 +482,7 @@ rabbitmq:
     storageSize: "10Gi"
   image:
     imageUrl: "rabbitmq"
-    imageTag: "4.3-management"
+    imageTag: "4.4-management"
   resources:
     requests:
       memory: "1Gi"
@@ -498,11 +498,3 @@ rabbitmq:
   # <release>-rabbitmq-inbound Service. clusterIP is immutable — legacy inbound
   # clusters must delete the governing Service once before upgrading.
   enableInbound: false
-
-#--------------------------------------------------------------------------------
-# Busybox
-#--------------------------------------------------------------------------------
-busybox:
-  image:
-    imageUrl: "busybox"
-    imageTag: "latest"
