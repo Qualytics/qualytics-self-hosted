@@ -91,6 +91,10 @@ tests:
           path: spec.template.spec.initContainers[0].command[2]
           pattern: version_table_schema.+POSTGRES_SCHEMA
         documentIndex: 0
+      - matchRegex:
+          path: spec.template.spec.initContainers[0].command[2]
+          pattern: MigrationContext\.configure\(conn, opts=opts\)
+        documentIndex: 0
 
   - it: should read the migration version from a custom schema
     set:
