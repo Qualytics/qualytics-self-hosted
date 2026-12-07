@@ -59,7 +59,7 @@ These are publicly available images used by the Qualytics data tier and utilitie
 
 > **Note:** PostgreSQL is optional. If you are using an external PostgreSQL datastore, set `postgres.enabled: false` in your `values.yaml` and skip this image. See [External PostgreSQL Setup](./external-postgres-setup.md).
 
-> **Note:** The RabbitMQ entries on this page apply to charts released after `2026.11.27`. Those charts no longer use a Busybox image: a `busybox` entry in an existing values file is ignored and can be removed, and the image no longer needs to be mirrored. Chart `2026.11.27` and earlier use `rabbitmq:4.3-management` and also need `busybox:latest` for the RabbitMQ init containers.
+> **Note:** The RabbitMQ entries on this page apply to charts released after `2026.11.27`. Those charts no longer use a Busybox image: a `busybox` entry in an existing values file is ignored and can be removed, and the image no longer needs to be mirrored. Chart `2026.11.27` uses `rabbitmq:4.3-management` and also needs `busybox:latest` for the RabbitMQ init containers.
 
 ### Pull commands
 
