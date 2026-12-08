@@ -482,7 +482,8 @@ rabbitmq:
     storageSize: "10Gi"
   image:
     imageUrl: "rabbitmq"
-    imageTag: "4.4-management"
+    # Alpine variant: same RabbitMQ and Erlang/OTP, without the gosu Go binary that image scanners flag.
+    imageTag: "4.4-management-alpine"
   resources:
     requests:
       memory: "1Gi"
