@@ -2,6 +2,22 @@ apiVersion: v1
 entries:
   qualytics:
   - apiVersion: v2
+    appVersion: 2026.12.9
+    created: "2026-12-09T21:57:43.422853696Z"
+    dependencies:
+    - alias: nginx
+      condition: nginx.enabled
+      name: ingress-nginx
+      repository: https://qualytics.github.io/ingress-nginx
+      version: 4.15.3
+    description: A Helm chart for deploying Qualytics on Kubernetes
+    digest: aead6af4f1a20cabda8d2fc6fd0d039ab8b5b6811bccf10fc03e736d6f7b6506
+    name: qualytics
+    type: application
+    urls:
+    - https://github.com/Qualytics/qualytics-self-hosted/releases/download/qualytics-2026.12.9/qualytics-2026.12.9.tgz
+    version: 2026.12.9
+  - apiVersion: v2
     appVersion: 2026.11.24
     created: "2026-11-28T00:21:45.958244746Z"
     dependencies:
@@ -2253,4 +2269,4 @@ entries:
     urls:
     - https://github.com/Qualytics/qualytics-helm-public/releases/download/qualytics-2025.3.23/qualytics-2025.3.23.tgz
     version: 2025.3.23
-generated: "2026-11-28T00:21:45.958759934Z"
+generated: "2026-12-09T21:57:43.423094667Z"
