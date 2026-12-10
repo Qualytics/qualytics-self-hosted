@@ -96,13 +96,13 @@ global:
 # Platform image tags
 controlplaneImage:
   image:
-    controlplaneImageTag: "20261209-c85c333"
+    controlplaneImageTag: "20261210-377f0bf"
 dataplaneImage:
   image:
-    dataplaneImageTag: "20261209-e750338"
+    dataplaneImageTag: "20261210-da3e586"
 frontendImage:
   image:
-    frontendImageTag: "20261209-7cdf70f"
+    frontendImageTag: "20261210-f1fcc6c"
 
 # Storage classes
 storageClass:
