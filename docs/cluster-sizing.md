@@ -135,11 +135,11 @@ Executor nodes can use **spot/preemptible instances** to reduce costs. Applicati
 
 ## Helm Configuration by Tier
 
-The values that change between tiers are the sizes of the driver and executor pods. Set each one under `resources` in Kubernetes units, the same way you size any other pod. The chart derives the JVM heap and Spark's memory overhead from it: with the default `memoryOverheadFactor: 0.1`, the heap is the pod's memory divided by 1.1.
+The values that change between tiers are the sizes of the driver and executor pods. Set each one under `resources` in Kubernetes units, the same way you size any other pod. The chart derives the JVM heap and Spark's memory overhead from it: with the default `memoryOverheadFactor` of 0.25, the heap is the pod's memory divided by 1.25. The rest is kept for memory the dataplane uses outside the heap: Arrow buffers, the garbage collector's bookkeeping and native libraries.
 
 > **Resource headroom**: The `cpu` and `memory` values are set below node capacity to leave room for the kubelet and OS.
 
-> **Existing deployments**: `dataplane.driver.cores` / `memory` and `dataplane.executor.cores` / `memory` (Spark heap, such as `55000m`) keep working while `resources` is not set. `dataplane.numVolumes` is deprecated and has no effect, because the chart no longer mounts host disks (see [Scratch Storage](#scratch-storage)); remove it from your values when convenient.
+> **Existing deployments**: `dataplane.driver.cores` / `memory` and `dataplane.executor.cores` / `memory` (such as `55000m`) keep working while `resources` is not set. Their pods keep the size they have today (`memory` plus 10%), and the heap is that pod divided by 1.25, so an upgrade moves memory from the heap to overhead without resizing any pod. To keep `memory` as the heap, set `dataplane.memoryOverheadFactor` explicitly; the pod is then `memory` × (1 + factor). `dataplane.numVolumes` is deprecated and has no effect, because the chart no longer mounts host disks (see [Scratch Storage](#scratch-storage)); remove it from your values when convenient.
 
 ### Small
 
