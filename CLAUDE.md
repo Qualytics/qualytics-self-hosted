@@ -552,10 +552,11 @@ The dataplane image's `/opt/entrypoint.sh` does load-bearing setup before `spark
 
 ### Ingress
 - **Class**: nginx
-- **Three Ingress resources** (all `helm.sh/hook: post-install,post-upgrade`):
+- **Four Ingress resources** (all `helm.sh/hook: post-install,post-upgrade`):
   1. `<release>-api-streaming-ingress` — `priority: 100`, buffering off, OWASP core rules off; matches only `/api/anomalies/[0-9]+/source-record/download(.*)`
   2. `<release>-api-ingress` — buffered, full OWASP, `proxy-body-size: 20m`
   3. `<release>-frontend-ingress` — separate, much higher rate limits for parallel asset loading
+  4. `<release>-api-agent-chat-ingress` — `priority: 50`, matches only `/api/agent/chat$`. The regular API ingress's OWASP rules, rate limits and body limits, but buffering off, `SecResponseBodyAccess Off` and the 3600s read/send timeout, so the chat's server-sent events reach the browser as sent and a turn waiting on an operation is not cut after 660s of silence. Mirrors the private chart's `agent-chat` gateway rule.
 - **ModSecurity WAF**: OWASP core rules enabled (except on the streaming ingress)
 - **Rate Limiting**: API `ingress.maxRequestsPerSecondPerIP` (default 50) × `burstMultiplier` (default 5) burst, `maxConnectionsPerIP` 250; frontend `frontendMaxRequestsPerSecondPerIP` 500 / `frontendMaxConnectionsPerIP` 1000. RPS overage returns 429, connection overage 503 (nginx limitation).
 - **Upstream resilience**: `upstream-max-fails: 0` + `upstream-fail-timeout: 0` so transient errors never eject all backends; `proxy-next-upstream: error timeout` with 3 tries. Upstream 503s are not retried: the retry would replay the browser's single-use DPoP proof and fail as a 401.
@@ -563,7 +564,7 @@ The dataplane image's `/opt/entrypoint.sh` does load-bearing setup before `spark
 - **SSL**: Automatic redirect to HTTPS (force-ssl-redirect)
 - **TLS**: BYO Secret. Default: single shared `ingress.tls.secretName`; falls back to legacy `api-tls-cert` + `frontend-tls-cert` split pair for backwards compatibility. See [docs/ingress-tls.md](docs/ingress-tls.md).
 - **Body Limits**: API ingress 20MB with files / 2.6MB without; streaming ingress 2.6MB for both (`SecRequestBodyLimitAction Reject`)
-- **Timeouts**: 3600s for proxy connect/read/send
+- **Timeouts**: 10s proxy connect everywhere. Read/send (nginx bounds the gap between reads, not the whole request): `ingress.proxyTimeoutSeconds` (default 660, above the API's 600s synchronous bound) for the regular API and frontend ingresses, 3600s for the streaming and AgentQ chat ingresses
 - **Security Headers**:
   - X-Frame-Options: SAMEORIGIN
   - X-Content-Type-Options: nosniff
@@ -574,6 +575,7 @@ The dataplane image's `/opt/entrypoint.sh` does load-bearing setup before `spark
 - **CORS**: Optional (disabled by default)
 - **Routes**:
   - `/api/anomalies/[0-9]+/source-record/download(.*)` → API service (streaming ingress, matched first)
+  - `/api/agent/chat$` → API service (AgentQ chat ingress)
   - `/api/?(.*)` → API service
   - `/?(.*)` → Frontend service
 

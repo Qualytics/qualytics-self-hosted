@@ -51,7 +51,7 @@ tests:
       global.dnsRecord: "test.qualytics.io"
     asserts:
       - hasDocuments:
-          count: 3
+          count: 4
       - isKind:
           of: Ingress
         documentIndex: 0
