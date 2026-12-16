@@ -15,7 +15,7 @@ tests:
       global.dnsRecord: "test.qualytics.io"
     asserts:
       - hasDocuments:
-          count: 3
+          count: 4
       - isKind:
           of: Ingress
         documentIndex: 0
@@ -25,6 +25,9 @@ tests:
       - isKind:
           of: Ingress
         documentIndex: 2
+      - isKind:
+          of: Ingress
+        documentIndex: 3
 
   - it: should create API streaming ingress with correct configuration
     set:
@@ -135,6 +138,86 @@ tests:
           path: metadata.annotations["nginx.ingress.kubernetes.io/limit-req-status-code"]
           value: "429"
         documentIndex: 2
+
+  - it: should stream the AgentQ chat unbuffered, with long gaps, under the regular API protections
+    set:
+      ingress.enabled: true
+      global.dnsRecord: "test.qualytics.io"
+    asserts:
+      - equal:
+          path: metadata.name
+          value: "RELEASE-NAME-api-agent-chat-ingress"
+        documentIndex: 3
+      - equal:
+          path: spec.rules[0].http.paths[0].path
+          value: "/api/agent/chat$"
+        documentIndex: 3
+      - equal:
+          path: spec.rules[0].http.paths[0].backend.service.name
+          value: "RELEASE-NAME-api-service"
+        documentIndex: 3
+      - equal:
+          path: spec.tls[0].secretName
+          value: "api-tls-cert"
+        documentIndex: 3
+      # Between the streaming (100) and regular (10) API ingresses, so it wins over the regular /api match
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/priority"]
+          value: "50"
+        documentIndex: 3
+      # A turn waiting on an operation can go quiet for longer than the regular ingress's 660 s
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-read-timeout"]
+          value: "3600"
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-send-timeout"]
+          value: "3600"
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-buffering"]
+          value: "off"
+        documentIndex: 3
+      - matchRegex:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+          pattern: "SecResponseBodyAccess Off"
+        documentIndex: 3
+      # Everything else is the regular API ingress's
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/enable-owasp-core-rules"]
+          value: "true"
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-body-size"]
+          value: "20m"
+        documentIndex: 3
+      - matchRegex:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/modsecurity-snippet"]
+          pattern: "SecRequestBodyLimit 20971520"
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/limit-rps"]
+          value: "50"
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/limit-connections"]
+          value: "250"
+        documentIndex: 3
+      - equal:
+          path: metadata.annotations["nginx.ingress.kubernetes.io/proxy-next-upstream"]
+          value: "error timeout"
+        documentIndex: 3
+
+  - it: should serve the AgentQ chat with the shared TLS Secret when one is set
+    set:
+      ingress.enabled: true
+      global.dnsRecord: "test.qualytics.io"
+      ingress.tls.secretName: "shared-tls"
+    asserts:
+      - equal:
+          path: spec.tls[0].secretName
+          value: "shared-tls"
+        documentIndex: 3
 
   - it: should default to legacy split TLS Secret names when no override is set (backwards compatible)
     set:

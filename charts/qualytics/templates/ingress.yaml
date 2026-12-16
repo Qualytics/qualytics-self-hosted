@@ -52,7 +52,7 @@ SecRuleRemoveById 949110
 {{- end -}}
 
 {{- if ( eq .Values.ingress.enabled true ) }}
-{{- /* Source-record downloads wait on the dataplane behind the streaming ingress, whose proxy timeout is fixed here. */}}
+{{- /* Source-record downloads and the AgentQ chat wait behind ingresses whose proxy timeout is fixed here. */}}
 {{- $streamingProxyTimeoutSeconds := 3600 }}
 {{- /* Both effective timeouts come from the helpers so a reuse-values upgrade without the keys still renders. */}}
 {{- include "qualytics.validate.synchronousRequestTimeout" . -}}
@@ -136,7 +136,7 @@ spec:
 {{- fail (printf "ingress.proxyTimeoutSeconds (%v) must be greater than controlplane.synchronousRequestTimeoutSeconds (%v) so the API's timeout response reaches the client before nginx gives up" $proxyTimeoutSeconds $synchronousBound) }}
 {{- end }}
 {{- if ge $synchronousBound $streamingProxyTimeoutSeconds }}
-{{- fail (printf "controlplane.synchronousRequestTimeoutSeconds (%v) must be below the streaming ingress proxy timeout (%v s) that source-record downloads wait behind" $synchronousBound $streamingProxyTimeoutSeconds) }}
+{{- fail (printf "controlplane.synchronousRequestTimeoutSeconds (%v) must be below the streaming ingress proxy timeout (%v s) that source-record downloads and the AgentQ chat wait behind" $synchronousBound $streamingProxyTimeoutSeconds) }}
 {{- end }}
 # API Ingress - Regular endpoints (with buffering and full OWASP protection)
 apiVersion: networking.k8s.io/v1
@@ -254,4 +254,63 @@ spec:
                 name: {{ .Release.Name }}-frontend-service
                 port:
                   number: {{ .Values.frontend.ingress.servicePort }}
+---
+# API Ingress - AgentQ chat (full OWASP protection, unbuffered, long gaps between bytes)
+# The chat streams its reply as server-sent events over one long POST while tools run. A turn waiting on a profile or
+# scan can stay silent for longer than the regular ingress's read timeout (the API ends a run itself only after 30
+# minutes of silence), and the regular ingress buffers responses, which holds the stream back. Everything else matches
+# the regular ingress: OWASP core rules, rate limits and the 20MB body cap.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-api-agent-chat-ingress
+  annotations:
+    helm.sh/hook: post-install,post-upgrade
+    helm.sh/hook-weight: "50"
+    {{- include "common.ingress.annotations" . | nindent 4 }}
+    # Above the regular API ingress, which also matches this path
+    nginx.ingress.kubernetes.io/priority: "50"
+    nginx.ingress.kubernetes.io/proxy-connect-timeout: "10"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: {{ $streamingProxyTimeoutSeconds | quote }}
+    nginx.ingress.kubernetes.io/proxy-send-timeout: {{ $streamingProxyTimeoutSeconds | quote }}
+    # Rate limiting: rps returns 429 (client can back off), connections returns 503 (nginx limitation).
+    nginx.ingress.kubernetes.io/limit-rps: {{ .Values.ingress.maxRequestsPerSecondPerIP | int | quote }}
+    nginx.ingress.kubernetes.io/limit-burst-multiplier: {{ .Values.ingress.burstMultiplier | int | quote }}
+    nginx.ingress.kubernetes.io/limit-connections: {{ .Values.ingress.maxConnectionsPerIP | int | quote }}
+    nginx.ingress.kubernetes.io/limit-req-status-code: "429"
+    # Never mark upstream pods as unavailable due to transient errors; always try a live pod.
+    nginx.ingress.kubernetes.io/upstream-max-fails: "0"
+    nginx.ingress.kubernetes.io/upstream-fail-timeout: "0"
+    # Retry connection errors and timeouts on another pod, never an upstream 503 (see the regular API ingress).
+    nginx.ingress.kubernetes.io/proxy-next-upstream: "error timeout"
+    nginx.ingress.kubernetes.io/proxy-next-upstream-tries: "3"
+    nginx.ingress.kubernetes.io/proxy-body-size: "20m"
+    # Pass each event to the browser as the API sends it
+    nginx.ingress.kubernetes.io/proxy-buffering: "off"
+    nginx.ingress.kubernetes.io/enable-owasp-core-rules: "true"
+    nginx.ingress.kubernetes.io/modsecurity-snippet: |
+      {{- include "common.modsecurity.snippet" . | nindent 6 }}
+      # Max request sizes in bytes (with/without files), as on the regular API ingress
+      SecRequestBodyLimit 20971520 # 20MB
+      SecRequestBodyNoFilesLimit 2621440 # 2.6MB
+      SecRequestBodyLimitAction Reject
+      # Inspecting the response would hold the stream until it ends
+      SecResponseBodyAccess Off
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - {{ tpl .Values.global.dnsRecord . | quote }}
+      secretName: {{ $apiTLSSecret }}
+  rules:
+    - host: {{ tpl .Values.global.dnsRecord . | quote }}
+      http:
+        paths:
+          - path: /api/agent/chat$
+            pathType: ImplementationSpecific
+            backend:
+              service:
+                name: {{ .Release.Name }}-api-service
+                port:
+                  number: {{ .Values.controlplane.ingress.servicePort }}
 {{- end }}
