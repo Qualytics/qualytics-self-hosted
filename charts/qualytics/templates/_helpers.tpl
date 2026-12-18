@@ -159,17 +159,28 @@ Spark sizing for one role ("driver" or "executor") as JSON: cores, heapMb, overh
 
 dataplane.<role>.resources is the pod itself in Kubernetes units: whole cpu cores and
 memory in Mi or Gi. Heap is pod / (1 + memoryOverheadFactor); the rest is Spark overhead,
-never below Spark's 384 MiB floor.
+never below Spark's 384 MiB floor. memoryOverheadFactor defaults to 0.25.
 
-Without resources the legacy cores and Spark-unit heap ("55000m" = 55000 MiB) apply, and
-the pod is heap + max(memoryOverheadFactor * heap, 384), as Spark computes it.
+Without resources the legacy cores and Spark-unit memory ("55000m" = 55000 MiB) apply:
+- With memoryOverheadFactor set, memory is the heap and the pod is
+  heap + max(memoryOverheadFactor * heap, 384), as Spark computes it.
+- With it unset, the pod keeps the size it had under the old 0.1 default,
+  memory + max(0.1 * memory, 384), and the heap is that pod / 1.25. An upgrade
+  therefore never changes a pod's size; it only moves memory from the heap to overhead.
+- An executor overhead set through extraSparkConf keeps memory as the executor heap.
 
 Usage: include "qualytics.spark.sizing" (dict "root" . "role" "executor") | fromJson
 */}}
 {{- define "qualytics.spark.sizing" -}}
 {{- $cfg := index .root.Values.dataplane .role -}}
+{{- $factorSet := not (kindIs "invalid" .root.Values.dataplane.memoryOverheadFactor) -}}
 {{- /* Integer parts per million keep factors such as 0.125 exact; float division drifts by 1 MiB. */ -}}
-{{- $factorPpm := round (mulf .root.Values.dataplane.memoryOverheadFactor 1000000) 0 | int -}}
+{{- $factorPpm := 250000 -}}
+{{- if $factorSet -}}
+  {{- $factorPpm = round (mulf .root.Values.dataplane.memoryOverheadFactor 1000000) 0 | int -}}
+{{- end -}}
+{{- $extraConf := .root.Values.dataplane.extraSparkConf | default dict -}}
+{{- $overheadFromExtraConf := and (eq .role "executor") (or (hasKey $extraConf "spark.executor.memoryOverhead") (hasKey $extraConf "spark.executor.memoryOverheadFactor")) -}}
 {{- $cores := 0 -}}
 {{- $heapMb := 0 -}}
 {{- $overheadMb := 0 -}}
@@ -200,7 +211,15 @@ Usage: include "qualytics.spark.sizing" (dict "root" . "role" "executor") | from
   {{- end -}}
   {{- $cores = int $cfg.cores -}}
   {{- $heapMb = trimSuffix "m" $memory | int -}}
-  {{- $overheadMb = max (div (mul $heapMb $factorPpm) 1000000) 384 -}}
+  {{- if or $factorSet $overheadFromExtraConf -}}
+    {{- $overheadMb = max (div (mul $heapMb $factorPpm) 1000000) 384 -}}
+  {{- else -}}
+    {{- /* The pod as the chart built it under the old 0.1 default, split again at the current default. */ -}}
+    {{- $podMb := add $heapMb (max (div $heapMb 10) 384) -}}
+    {{- $heapMb = div (mul $podMb 1000000) (add 1000000 $factorPpm) -}}
+    {{- $overheadMb = max (sub $podMb $heapMb) 384 -}}
+    {{- $heapMb = sub $podMb $overheadMb -}}
+  {{- end -}}
 {{- end -}}
 {{- dict "cores" $cores "heapMb" $heapMb "overheadMb" $overheadMb "podMb" (add $heapMb $overheadMb) | toJson -}}
 {{- end -}}

@@ -1,6 +1,12 @@
 {{- if and ( eq .Values.dataplane.enabled true ) ( eq .Values.global.deploymentMode "kubernetes" ) }}
 {{- $driver := include "qualytics.spark.sizing" (dict "root" . "role" "driver") | fromJson -}}
 {{- $executor := include "qualytics.spark.sizing" (dict "root" . "role" "executor") | fromJson -}}
+{{- /* JVM native memory tracking: "summary" lets `jcmd <pid> VM.native_memory summary` break non-heap memory down by category. */ -}}
+{{- $nmt := .Values.dataplane.nativeMemoryTracking | default "off" | toString -}}
+{{- if not (has $nmt (list "off" "summary" "detail")) -}}
+  {{- fail (printf "dataplane.nativeMemoryTracking must be off, summary or detail, got %q" $nmt) -}}
+{{- end -}}
+{{- $nativeMemoryTracking := ternary "" (printf " -XX:NativeMemoryTracking=%s" $nmt) (eq $nmt "off") -}}
 {{- /* An executor overhead set through extraSparkConf predates the chart passing one, so on legacy sizing it stays in charge. */ -}}
 {{- $extraConf := .Values.dataplane.extraSparkConf | default dict -}}
 {{- $customExecutorOverhead := and (not .Values.dataplane.executor.resources) (or (hasKey $extraConf "spark.executor.memoryOverhead") (hasKey $extraConf "spark.executor.memoryOverheadFactor")) -}}
@@ -321,8 +327,8 @@ spec:
                 {{- if .Values.dataplane.ivy.enabled }}
                 --conf spark.jars.ivySettings=/opt/spark/conf/ivysettings.xml \
                 {{- end }}
-                --conf spark.driver.extraJavaOptions="-Divy.cache.dir=/tmp -Divy.home=/tmp -Dlog4j.configurationFile=file:/opt/spark/log4j2.properties -Dconfig.resource=prod.conf -Djava.library.path=/opt/spark/libs/ -Duser.timezone=UTC -XX:+UseG1GC -XX:G1HeapRegionSize=32M -XX:InitiatingHeapOccupancyPercent=45 -XX:-UseBASE64Intrinsics" \
-                --conf spark.executor.extraJavaOptions="-Dlog4j.configurationFile=file:/opt/spark/log4j2.properties -Djava.library.path=/opt/spark/libs/ -Duser.timezone=UTC -XX:+UseG1GC -XX:G1HeapRegionSize=32M -XX:InitiatingHeapOccupancyPercent=45 -XX:-UseBASE64Intrinsics" \
+                --conf spark.driver.extraJavaOptions="-Divy.cache.dir=/tmp -Divy.home=/tmp -Dlog4j.configurationFile=file:/opt/spark/log4j2.properties -Dconfig.resource=prod.conf -Djava.library.path=/opt/spark/libs/ -Duser.timezone=UTC -XX:+UseG1GC -XX:G1HeapRegionSize=32M -XX:InitiatingHeapOccupancyPercent=45 -XX:-UseBASE64Intrinsics{{ $nativeMemoryTracking }}" \
+                --conf spark.executor.extraJavaOptions="-Dlog4j.configurationFile=file:/opt/spark/log4j2.properties -Djava.library.path=/opt/spark/libs/ -Duser.timezone=UTC -XX:+UseG1GC -XX:G1HeapRegionSize=32M -XX:InitiatingHeapOccupancyPercent=45 -XX:-UseBASE64Intrinsics{{ $nativeMemoryTracking }}" \
                 --conf spark.kubernetes.driver.label.spark-role=driver \
                 local:///opt/spark/jars/qualytics-dataplane.jar
           ports:

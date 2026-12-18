@@ -442,11 +442,11 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: 'spark\.driver\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics"'
+          pattern: 'spark\.driver\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics -XX:NativeMemoryTracking=summary"'
         documentIndex: 5
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: 'spark\.executor\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics"'
+          pattern: 'spark\.executor\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics -XX:NativeMemoryTracking=summary"'
         documentIndex: 5
 
   - it: should not duplicate confs that the entrypoint adds itself
@@ -899,7 +899,7 @@ tests:
           path: spec.template.spec.containers[0].resources.requests.cpu
           value: "7"
         documentIndex: 5
-      # 55000 + max(55000 * 0.1, 384) = 55000 + 5500 = 60500
+      # The pod keeps its size from the old 0.1 default: 55000 + max(55000 * 0.1, 384) = 60500
       - equal:
           path: spec.template.spec.containers[0].resources.requests.memory
           value: "60500Mi"
@@ -944,16 +944,58 @@ tests:
           value: "1408Mi"
         documentIndex: 5
 
-  - it: should pass the legacy executor overhead explicitly
+  - it: should split a legacy pod at the default factor without changing its size
     asserts:
-      # max(55000 * 0.1, 384) = 5500, the pod Spark built from the factor before
+      # pod = 55000 + 5500 = 60500, as before; heap = 60500 / 1.25 = 48400, overhead = 12100
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: '--conf spark\.executor\.memory=55000m \\\n\s+--conf spark\.executor\.memoryOverhead=5500m \\'
+          pattern: '--conf spark\.driver\.memory=48400m \\'
+        documentIndex: 5
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=48400m \\\n\s+--conf spark\.executor\.memoryOverhead=12100m \\'
+        documentIndex: 5
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: "60500Mi"
         documentIndex: 5
       - notMatchRegex:
           path: spec.template.spec.containers[0].args[0]
           pattern: "memoryOverheadFactor"
+        documentIndex: 5
+
+  - it: should leave native memory tracking out of the JVM options when it is off
+    set:
+      dataplane.nativeMemoryTracking: "off"
+    asserts:
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: 'spark\.executor\.extraJavaOptions="[^"\n]* -XX:-UseBASE64Intrinsics"'
+        documentIndex: 5
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: "NativeMemoryTracking"
+        documentIndex: 5
+
+  - it: should reject an unknown native memory tracking level
+    set:
+      dataplane.nativeMemoryTracking: "full"
+    asserts:
+      - failedTemplate:
+          errorPattern: dataplane.nativeMemoryTracking must be off, summary or detail
+
+  - it: should keep legacy memory as the heap when memoryOverheadFactor is set
+    set:
+      dataplane.memoryOverheadFactor: 0.1
+    asserts:
+      # heap = 55000, overhead = max(55000 * 0.1, 384) = 5500, pod = 60500
+      - matchRegex:
+          path: spec.template.spec.containers[0].args[0]
+          pattern: '--conf spark\.executor\.memory=55000m \\\n\s+--conf spark\.executor\.memoryOverhead=5500m \\'
+        documentIndex: 5
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: "60500Mi"
         documentIndex: 5
 
   # dataplane.<role>.resources is the pod; heap = pod / (1 + memoryOverheadFactor)
@@ -966,7 +1008,7 @@ tests:
         cpu: 15
         memory: "121000Mi"
     asserts:
-      # driver: 59Gi = 60416Mi, heap = 60416 / 1.1 = 54923
+      # driver: 59Gi = 60416Mi, heap = 60416 / 1.25 = 48332
       - equal:
           path: spec.template.spec.containers[0].resources.requests.cpu
           value: "7"
@@ -981,12 +1023,12 @@ tests:
         documentIndex: 5
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: '--conf spark\.driver\.memory=54923m \\'
+          pattern: '--conf spark\.driver\.memory=48332m \\'
         documentIndex: 5
-      # executor: heap = 121000 / 1.1 = 110000, overhead = 121000 - 110000
+      # executor: heap = 121000 / 1.25 = 96800, overhead = 121000 - 96800
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: '--conf spark\.executor\.cores=15 \\\n\s+--conf spark\.executor\.memory=110000m \\\n\s+--conf spark\.executor\.memoryOverhead=11000m \\'
+          pattern: '--conf spark\.executor\.cores=15 \\\n\s+--conf spark\.executor\.memory=96800m \\\n\s+--conf spark\.executor\.memoryOverhead=24200m \\'
         documentIndex: 5
       - contains:
           path: spec.template.spec.containers[0].env
@@ -998,7 +1040,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: MOTHERSHIP_MAX_MEMORY_PER_EXECUTOR
-            value: "110000"
+            value: "96800"
         documentIndex: 5
 
   - it: should prefer resources over the legacy cores and memory
@@ -1011,7 +1053,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: '--conf spark\.executor\.cores=7 \\\n\s+--conf spark\.executor\.memory=55000m \\\n\s+--conf spark\.executor\.memoryOverhead=5500m \\'
+          pattern: '--conf spark\.executor\.cores=7 \\\n\s+--conf spark\.executor\.memory=48400m \\\n\s+--conf spark\.executor\.memoryOverhead=12100m \\'
         documentIndex: 5
 
   # extraSparkConf could set the executor overhead before the chart passed one. On legacy
@@ -1050,7 +1092,7 @@ tests:
     asserts:
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: '--conf spark\.executor\.memory=55000m \\\n\s+--conf spark\.executor\.memoryOverhead=5500m \\'
+          pattern: '--conf spark\.executor\.memory=48400m \\\n\s+--conf spark\.executor\.memoryOverhead=12100m \\'
         documentIndex: 6
 
   - it: should keep a memoryOverheadFactor finer than a whole percent
@@ -1070,16 +1112,16 @@ tests:
     set:
       dataplane.driver.resources:
         cpu: 1
-        memory: "2Gi"
+        memory: "1Gi"
     asserts:
-      # 2048 - 384 = 1664 heap; the factor alone would leave only 187 MiB of overhead
+      # 1024 - 384 = 640 heap; the factor alone would leave only 205 MiB of overhead
       - matchRegex:
           path: spec.template.spec.containers[0].args[0]
-          pattern: '--conf spark\.driver\.memory=1664m \\'
+          pattern: '--conf spark\.driver\.memory=640m \\'
         documentIndex: 5
       - equal:
           path: spec.template.spec.containers[0].resources.limits.memory
-          value: "2048Mi"
+          value: "1024Mi"
         documentIndex: 5
 
   - it: should reject resources memory outside Mi or Gi
@@ -1175,6 +1217,7 @@ tests:
       dataplane.executor.cores: 8
       dataplane.executor.memory: "64000m"
       dataplane.dynamicAllocation.maxExecutors: 20
+    # pod = 64000 + 6400 = 70400; heap = 70400 / 1.25 = 56320
     asserts:
       - contains:
           path: spec.template.spec.containers[0].env
@@ -1186,7 +1229,7 @@ tests:
           path: spec.template.spec.containers[0].env
           content:
             name: MOTHERSHIP_MAX_MEMORY_PER_EXECUTOR
-            value: "64000"
+            value: "56320"
         documentIndex: 5
       - contains:
           path: spec.template.spec.containers[0].env
